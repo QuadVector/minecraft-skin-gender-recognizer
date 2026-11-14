@@ -3,7 +3,7 @@ require_once("vendor/autoload.php");
 
 use QuadVector\MCSkinsGenderRecognizer;
 
-// получаем список исходных файлов для тестирования
+// Get the list of source files for testing.
 $examplesFolderName = "example";
 $examplesFolder = __DIR__ . DIRECTORY_SEPARATOR . $examplesFolderName;
 $exampleFiles = [];
