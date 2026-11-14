@@ -1,0 +1,21 @@
+{
+    "name": "quadvector/minecraft-skin-gender-recognizer",
+    "description": "Minecraft skins heuristic gender recognize algorithm. Works with 64x32 and 64x64 resolutions.",
+    "type": "library",
+    "require": {
+        "games647/minecraft-skin-renderer": "^0.2.1"
+    },
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "QuadVector\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "QuadVector",
+            "email": "info@quadvector.net"
+        }
+    ],
+    "minimum-stability": "stable"
+}
