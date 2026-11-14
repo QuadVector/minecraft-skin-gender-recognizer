@@ -114,7 +114,7 @@ final class MCSkinsGenderRecognizer
 	private static function IsDefaultSkin(?GdImage $ImageSkin = null, array $knownHashes = []): bool
 	{
 		self::ValidateSkin($ImageSkin);
-		$knownHashes = array_map('strtolower', [...self::DEFAULT_HASHES, ...$knownHashes]);
+		$knownHashes = array_map('mb_strtolower', [...self::DEFAULT_HASHES, ...$knownHashes]);
 
 		return in_array(self::GetSkinHash($ImageSkin), $knownHashes, true);
 	}
