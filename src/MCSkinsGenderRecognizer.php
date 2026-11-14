@@ -161,27 +161,75 @@ final class MCSkinsGenderRecognizer
 			return 'unknown';
 		}
 		$features = self::GetFeatures($SkinResource);
-		$stroke = implode('', array_map(static fn(bool $value): string => $value ? '1' : '0', $features)); // Converts skin features to a bit string (1 or 0).
 
-		// Each feature combination maps to a character gender.
+		// Bit order: hair, longHair, bigEyes, mouth, pinkFace, facialHair.
 		$genderData = [
-			'0000' => 'female',
-			'0001' => 'male',
-			'0010' => 'male',
-			'0011' => 'male',
-			'0100' => 'male',
-			'0101' => 'male',
-			'0110' => 'female',
-			'0111' => 'male',
-			'1000' => 'male',
-			'1001' => 'male',
-			'1010' => 'male',
-			'1011' => 'male',
-			'1100' => 'male',
-			'1101' => 'male',
-			'1110' => 'female',
-			'1111' => 'male',
+			'000000' => 'female',
+			'000001' => 'male',
+			'000010' => 'female',
+			'000011' => 'male',
+			'000100' => 'male',
+			'000101' => 'male',
+			'000110' => 'female',
+			'000111' => 'male',
+			'001000' => 'male',
+			'001001' => 'male',
+			'001010' => 'female',
+			'001011' => 'male',
+			'001100' => 'male',
+			'001101' => 'male',
+			'001110' => 'female',
+			'001111' => 'male',
+			'010000' => 'male',
+			'010001' => 'male',
+			'010010' => 'female',
+			'010011' => 'male',
+			'010100' => 'male',
+			'010101' => 'male',
+			'010110' => 'female',
+			'010111' => 'male',
+			'011000' => 'female',
+			'011001' => 'male',
+			'011010' => 'female',
+			'011011' => 'male',
+			'011100' => 'male',
+			'011101' => 'male',
+			'011110' => 'female',
+			'011111' => 'male',
+			'100000' => 'male',
+			'100001' => 'male',
+			'100010' => 'female',
+			'100011' => 'male',
+			'100100' => 'male',
+			'100101' => 'male',
+			'100110' => 'female',
+			'100111' => 'male',
+			'101000' => 'male',
+			'101001' => 'male',
+			'101010' => 'female',
+			'101011' => 'male',
+			'101100' => 'male',
+			'101101' => 'male',
+			'101110' => 'female',
+			'101111' => 'male',
+			'110000' => 'male',
+			'110001' => 'male',
+			'110010' => 'female',
+			'110011' => 'male',
+			'110100' => 'male',
+			'110101' => 'male',
+			'110110' => 'female',
+			'110111' => 'male',
+			'111000' => 'female',
+			'111001' => 'male',
+			'111010' => 'female',
+			'111011' => 'male',
+			'111100' => 'male',
+			'111101' => 'male',
+			'111110' => 'female',
+			'111111' => 'male',
 		];
+		$stroke = implode('', array_map(static fn(bool $value): string => $value ? '1' : '0', $features));
 
 		return isset($genderData[$stroke]) ? $genderData[$stroke] : 'unknown';
 	}
@@ -313,6 +361,55 @@ final class MCSkinsGenderRecognizer
 	}
 
 	/**
+	 * Checks whether the lower face has a stubble-like pattern.
+	 *
+	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 *
+	 * @return bool True if dark pixels form facial hair; otherwise, false.
+	 */
+	private static function DoesSkinHeadHasFacialHair(GdImage $SkinHeadResource): bool
+	{
+		return self::AnalyzePixels($SkinHeadResource, [
+			[1, 6],
+			[2, 6],
+			[3, 6],
+			[4, 6],
+			[5, 6],
+			[6, 6],
+			[1, 7],
+			[2, 7],
+			[3, 7],
+			[4, 7],
+			[5, 7],
+			[6, 7],
+		]) >= 6;
+	}
+
+	/**
+	 * Checks for a pink detail around the center of the face.
+	 *
+	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 *
+	 * @return bool
+	 */
+	private static function DoesSkinHeadHasPinkFace(GdImage $SkinHeadResource): bool
+	{
+		$pinkPixels = 0;
+		foreach ([[3, 6], [4, 6]] as [$x, $y]) {
+			$color = imagecolorsforindex($SkinHeadResource, imagecolorat($SkinHeadResource, $x, $y));
+			if (
+				$color['red'] >= 150
+				&& $color['red'] > $color['green'] * 1.08
+				&& $color['blue'] >= $color['green'] * 0.9
+			) {
+				$pinkPixels++;
+			}
+		}
+
+		return $pinkPixels === 2;
+	}
+
+	/**
 	 * Checks whether the skin head has long hair (a feature of female skins).
 	 *
 	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
@@ -380,17 +477,20 @@ final class MCSkinsGenderRecognizer
 	 *
 	 * @param GdImage $SkinResource Full Minecraft skin image resource.
 	 *
-	 * @return array Associative array of skin features: 'hair', 'longHair', 'bigEyes', 'mouth'.
+	 * @return array Associative array of six skin features.
 	 */
 	private static function GetFeatures(GdImage $SkinResource): array
 	{
-		$head = self::GetSkinHead($SkinResource, true);
+		$head = self::GetSkinHead($SkinResource);
+		$binaryHead = self::GetSkinHead($SkinResource, true);
 
 		return [
-			'hair' => self::DoesSkinHeadHasHair($head), // Checks whether the skin head has hair.
-			'longHair' => self::DoesSkinHeadHasLongHair($head), // Checks whether the skin head has long hair.
-			'bigEyes' => self::DoesSkinHeadHasBigEyes($head), // Checks whether the skin head has large eyes.
-			'mouth' => self::DoesSkinHeadHasMouth($head), // Checks whether the skin head has a mouth.
+			'hair' => self::DoesSkinHeadHasHair($binaryHead), // Checks whether the skin head has hair.
+			'longHair' => self::DoesSkinHeadHasLongHair($binaryHead), // Checks whether the skin head has long hair.
+			'bigEyes' => self::DoesSkinHeadHasBigEyes($binaryHead), // Checks whether the skin head has large eyes.
+			'mouth' => self::DoesSkinHeadHasMouth($binaryHead), // Checks whether the skin head has a mouth.
+			'pinkFace' => self::DoesSkinHeadHasPinkFace($head), // Checks for a pink facial detail.
+			'facialHair' => self::DoesSkinHeadHasFacialHair($binaryHead), // Checks for stubble or a beard.
 		];
 	}
 }
