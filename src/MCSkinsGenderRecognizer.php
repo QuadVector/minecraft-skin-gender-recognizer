@@ -3,7 +3,7 @@
 namespace QuadVector;
 
 use GdImage;
-use \MinecraftSkins\MinecraftSkins;
+use MinecraftSkins\MinecraftSkins;
 use InvalidArgumentException;
 
 /**
@@ -16,11 +16,13 @@ final class MCSkinsGenderRecognizer
 {
 	// Known hashes of standard Minecraft skins (Steve and Alex in different formats).
 	private const DEFAULT_HASHES = [
-		'c8d78144f653a903d5b4118b94bd808c5522edc300bca3b674a2ffbb3a388dfd',
-		'c640cf232ad66e4686a229653c20a9fae3f01e8dc666b2d85db8ee3b6f9dfc5d',
-		'29a7b004d795ca97f2833030ead9fbd14290e34f6c96e71e592b95d6d37f00d1',
-		'86312cb1215f9bf7a734e66791460581764ee12a6b790a5bd27da716d953bb40',
-		'31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb',
+		'102ad5c05bd761b384a097cb451b92062c6444276027958ae6bd903d42f3fdba',
+		'4f9ccc75646188557e6f45426c95ac40a1b55837f3e5aea8f400b160ed1bbfed',
+		'c3eabeecac998271cabe6bfed3849174bae336458800db6605676ad04a434d49',
+		'5e40188c8f188ff2a95a6a991a312c52dd75beb9dfb2edbacfb5721a6423c37a',
+		'72a989d4f049d79f1f46c4ecbd9d944a9196088961e640c7095620a8b4487d7a',
+		'258ef918c475ec54d4c5c2a199c9aa560e1b90b4a69889834a0d309aaed23cb9',
+		'6106ed9b8e8b55cc2ec3fce12dc632e794ca94acba4cb5cc28b36fad9dad6e20',
 	];
 
 	private function __construct() {}
@@ -28,18 +30,14 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Recognizes the properties of a Minecraft skin.
 	 *
-	 * @param string $skinPath Path or URL to a Minecraft skin PNG image.
+	 * @param GdImage|string $skin Path, URL, or image resource.
 	 *
 	 * @return array
 	 */
-	public static function GetInfo(string $skinPath): array
+	public static function GetInfo(GdImage|string $skin): array
 	{
-		$image = null;
-
-		if (!empty($skinPath)) {
-			$image = @imagecreatefrompng($skinPath);
-		}
-
+		self::ValidateSkin($skin);
+		$image = $skin instanceof GdImage ? $skin : @imagecreatefrompng($skin);
 		if ($image === false) {
 			throw new InvalidArgumentException('Unable to load skin PNG image.');
 		}
@@ -47,7 +45,7 @@ final class MCSkinsGenderRecognizer
 		return [
 			'format' => self::GetSkinFormat($image), // Skin format (e.g. classic, slim).
 			'model' => self::GetSkinModel($image), // Skin model (e.g. classic, slim).
-			'is_default' => self::IsDefaultSkin($skinPath), // Whether the skin is a default skin.
+			'is_default' => self::IsDefaultSkin($image), // Whether the skin is a default skin.
 			'gender' => self::PredictGender($image), // Skin gender (male, female, unknown).
 			'width' => imagesx($image), // Skin width in pixels.
 			'height' => imagesy($image), // Skin height in pixels.
@@ -55,13 +53,121 @@ final class MCSkinsGenderRecognizer
 	}
 
 	/**
+	 * Checks the SHA-256 hash of the skin file against known hashes.
+	 *
+	 * @param GdImage|string $skin Path, URL, or image resource.
+	 *
+	 * @return bool
+	 */
+	public static function IsDefaultSkin(GdImage|string $skin): bool
+	{
+		self::ValidateSkin($skin);
+
+		return in_array(self::GetSkinHash($skin), self::DEFAULT_HASHES, true);
+	}
+
+	/**
+	 * Gets the SHA-256 hash of a PNG file or an image encoded as PNG.
+	 *
+	 * @param GdImage|string $skin Path, URL, or image resource.
+	 *
+	 * @return string Skin SHA-256 hash.
+	 */
+	public static function GetSkinHash(GdImage|string $skin): string
+	{
+		if (is_string($skin)) {
+			$skin = @imagecreatefrompng($skin);
+			if ($skin === false) {
+				throw new InvalidArgumentException('Unable to load skin PNG image.');
+			}
+		}
+
+		ob_start();
+		try {
+			imagepng($skin);
+
+			return hash('sha256', (string) ob_get_contents());
+		} finally {
+			ob_end_clean();
+		}
+	}
+
+	/**
+	 * Gets the SHA-256 hash of the skin's head region.
+	 *
+	 * @param GdImage|string $skin Path, URL, or image resource.
+	 *
+	 * @return string
+	 */
+	public static function GetHeadHash(GdImage|string $skin): string
+	{
+		self::ValidateSkin($skin);
+		if (is_string($skin)) {
+			$skin = @imagecreatefrompng($skin);
+			if ($skin === false) {
+				throw new InvalidArgumentException('Unable to load skin PNG image.');
+			}
+		}
+
+		$head = imagecrop($skin, [
+			'x' => 8,
+			'y' => 8,
+			'width' => 8,
+			'height' => 8,
+		]);
+		if ($head === false) {
+			throw new InvalidArgumentException('Unable to crop skin head image.');
+		}
+
+		imagesavealpha($head, true);
+		$opaqueHead = imagecreatetruecolor(8, 8);
+		imagecopy($opaqueHead, $head, 0, 0, 0, 0, 8, 8);
+
+		return self::GetSkinHash($opaqueHead);
+	}
+
+	/**
+	 * Validates a Minecraft skin image resource.
+	 * Throws InvalidArgumentException if the skin is invalid.
+	 *
+	 * @throws InvalidArgumentException
+	 *
+	 * @param GdImage|string $skin Image resource, local path, or URL.
+	 *
+	 * @return void
+	 */
+	private static function ValidateSkin(GdImage|string $skin): void
+	{
+		if (is_string($skin)) {
+			if ($skin === '') {
+				throw new InvalidArgumentException('Skin image resource is empty.');
+			}
+
+			$imageInfo = @getimagesize($skin);
+			if ($imageInfo === false || $imageInfo[2] !== IMAGETYPE_PNG) {
+				throw new InvalidArgumentException('Unable to load skin PNG image.');
+			}
+
+			$width = $imageInfo[0];
+			$height = $imageInfo[1];
+		} else {
+			$width = imagesx($skin);
+			$height = imagesy($skin);
+		}
+
+		if ($width !== 64 || ! in_array($height, [32, 64], true)) {
+			throw new InvalidArgumentException('Expected a 64x32 or 64x64 skin.');
+		}
+	}
+
+	/**
 	 * Gets the skin format: legacy (old) or modern (1.8+).
 	 *
-	 * @param GdImage|null $ImageSkin Minecraft skin image resource.
+	 * @param GdImage $ImageSkin Minecraft skin image resource.
 	 *
 	 * @return string Skin format: 'old' or '1.8+'.
 	 */
-	private static function GetSkinFormat(?GdImage $ImageSkin = null): string
+	private static function GetSkinFormat(GdImage $ImageSkin): string
 	{
 		self::ValidateSkin($ImageSkin);
 
@@ -71,11 +177,11 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Gets the skin model: Steve or Alex.
 	 *
-	 * @param GdImage|null $ImageSkin Minecraft skin image resource.
+	 * @param GdImage $ImageSkin Minecraft skin image resource.
 	 *
 	 * @return string Canonical model name: 'Steve' or 'Alex'.
 	 */
-	private static function GetSkinModel(?GdImage $ImageSkin = null): string
+	private static function GetSkinModel(GdImage $ImageSkin): string
 	{
 		if (self::GetSkinFormat($ImageSkin) === 'old') {
 			return 'Steve';
@@ -84,7 +190,7 @@ final class MCSkinsGenderRecognizer
 		// Coordinates of transparent arm regions for modern slim skins.
 		$padding = [
 			[54, 20, 2, 12],
-			[46, 52, 2, 12]
+			[46, 52, 2, 12],
 		];
 
 		foreach (
@@ -92,7 +198,7 @@ final class MCSkinsGenderRecognizer
 				$x,
 				$y,
 				$width,
-				$height
+				$height,
 			]
 		) {
 			if (! self::IsTransparentRegion($ImageSkin, $x, $y, $width, $height)) {
@@ -106,46 +212,14 @@ final class MCSkinsGenderRecognizer
 	}
 
 	/**
-	 * Checks the SHA-256 hash of the skin file against known hashes.
-	 *
-	 * @param string $skinPath Path or URL to a Minecraft skin PNG image.
-	 * @param list<string> $knownHashes List of known hashes to check.
-	 *
-	 * @return bool
-	 */
-	private static function IsDefaultSkin(string $skinPath, array $knownHashes = []): bool
-	{
-		$knownHashes = array_map('mb_strtolower', [...self::DEFAULT_HASHES, ...$knownHashes]);
-
-		return in_array(self::GetSkinHash($skinPath), $knownHashes, true);
-	}
-
-	/**
-	 * Gets the SHA-256 hash of the skin file.
-	 *
-	 * @param string $skinPath Path or URL to a Minecraft skin PNG image.
-	 *
-	 * @return string Skin SHA-256 hash.
-	 */
-	private static function GetSkinHash(string $skinPath): string
-	{
-		$hash = @hash_file('sha256', $skinPath);
-		if ($hash === false) {
-			throw new InvalidArgumentException('Unable to hash skin PNG image.');
-		}
-
-		return $hash;
-	}
-
-	/**
 	 * Predicts the skin's gender based on its head.
 	 * Returns 'male', 'female', or 'unknown' if the head is fully transparent.
 	 *
-	 * @param ?GdImage $SkinResource Minecraft skin image resource.
+	 * @param GdImage $SkinResource Minecraft skin image resource.
 	 *
 	 * @return string Skin gender.
 	 */
-	private static function PredictGender(?GdImage $SkinResource = null): string
+	private static function PredictGender(GdImage $SkinResource): string
 	{
 		self::ValidateSkin($SkinResource);
 		if (
@@ -226,26 +300,6 @@ final class MCSkinsGenderRecognizer
 		$stroke = implode('', array_map(static fn(bool $value): string => $value ? '1' : '0', $features));
 
 		return isset($genderData[$stroke]) ? $genderData[$stroke] : 'unknown';
-	}
-
-	/**
-	 * Validates a Minecraft skin image resource.
-	 * Throws InvalidArgumentException if the skin is invalid.
-	 *
-	 * @throws InvalidArgumentException
-	 *
-	 * @param GdImage|null $skin Minecraft skin image resource.
-	 *
-	 * @return void
-	 */
-	private static function ValidateSkin(?GdImage $skin): void
-	{
-		if ($skin === null) {
-			throw new InvalidArgumentException('Skin image resource is empty.');
-		}
-		if (imagesx($skin) !== 64 || ! in_array(imagesy($skin), [32, 64], true)) {
-			throw new InvalidArgumentException('Expected a 64x32 or 64x64 skin.');
-		}
 	}
 
 	/**
@@ -332,8 +386,8 @@ final class MCSkinsGenderRecognizer
 				[7, 2],
 				[7, 3],
 				[7, 4],
-				[7, 5]
-			]
+				[7, 5],
+			],
 		) > 2;
 	}
 
@@ -350,7 +404,7 @@ final class MCSkinsGenderRecognizer
 			[3, 5],
 			[6, 6],
 			[4, 6],
-			[5, 5]
+			[5, 5],
 		]) >= 2;
 	}
 
@@ -416,7 +470,7 @@ final class MCSkinsGenderRecognizer
 			[0, 5],
 			[7, 5],
 			[0, 7],
-			[7, 7]
+			[7, 7],
 		]) >= 2;
 	}
 
@@ -434,7 +488,7 @@ final class MCSkinsGenderRecognizer
 			[2, 4],
 			[5, 5],
 			[5, 4],
-			[6, 4]
+			[6, 4],
 		]) >= 4;
 	}
 
