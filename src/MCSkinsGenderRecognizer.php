@@ -23,6 +23,8 @@ final class MCSkinsGenderRecognizer
 		'72a989d4f049d79f1f46c4ecbd9d944a9196088961e640c7095620a8b4487d7a',
 		'258ef918c475ec54d4c5c2a199c9aa560e1b90b4a69889834a0d309aaed23cb9',
 		'6106ed9b8e8b55cc2ec3fce12dc632e794ca94acba4cb5cc28b36fad9dad6e20',
+		'6dc74c2c396b785476e6c788185c95b25a397780cf18c0435fc03536e7beb70c',
+		'8326cdee3be09d416439f802eb1df7d20dd811829b0984f63101d37f38c67b2a',
 	];
 
 	private function __construct() {}
@@ -163,13 +165,14 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Gets the skin format: legacy (old) or modern (1.8+).
 	 *
-	 * @param GdImage $ImageSkin Minecraft skin image resource.
+	 * @param GdImage|string $ImageSkin Minecraft skin image or PNG path.
 	 *
 	 * @return string Skin format: 'old' or '1.8+'.
 	 */
-	private static function GetSkinFormat(GdImage $ImageSkin): string
+	public static function GetSkinFormat(GdImage|string $ImageSkin): string
 	{
 		self::ValidateSkin($ImageSkin);
+		$ImageSkin = self::LoadImage($ImageSkin);
 
 		return imagesy($ImageSkin) === imagesx($ImageSkin) ? '1.8+' : 'old';
 	}
@@ -177,12 +180,13 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Gets the skin model: Steve or Alex.
 	 *
-	 * @param GdImage $ImageSkin Minecraft skin image resource.
+	 * @param GdImage|string $ImageSkin Minecraft skin image or PNG path.
 	 *
 	 * @return string Canonical model name: 'Steve' or 'Alex'.
 	 */
-	private static function GetSkinModel(GdImage $ImageSkin): string
+	public static function GetSkinModel(GdImage|string $ImageSkin): string
 	{
+		$ImageSkin = self::LoadImage($ImageSkin);
 		if (self::GetSkinFormat($ImageSkin) === 'old') {
 			return 'Steve';
 		}
@@ -212,16 +216,38 @@ final class MCSkinsGenderRecognizer
 	}
 
 	/**
+	 * Loads a Minecraft skin image from a file path or returns the given image resource.
+	 *
+	 * @param GdImage|string $skin
+	 *
+	 * @return GdImage
+	 */
+	private static function LoadImage(GdImage|string $skin): GdImage
+	{
+		if ($skin instanceof GdImage) {
+			return $skin;
+		}
+
+		$image = @imagecreatefrompng($skin);
+		if ($image === false) {
+			throw new InvalidArgumentException('Unable to load skin PNG image.');
+		}
+
+		return $image;
+	}
+
+	/**
 	 * Predicts the skin's gender based on its head.
 	 * Returns 'male', 'female', or 'unknown' if the head is fully transparent.
 	 *
-	 * @param GdImage $SkinResource Minecraft skin image resource.
+	 * @param GdImage|string $SkinResource Minecraft skin image or PNG path.
 	 *
 	 * @return string Skin gender.
 	 */
-	private static function PredictGender(GdImage $SkinResource): string
+	private static function PredictGender(GdImage|string $SkinResource): string
 	{
 		self::ValidateSkin($SkinResource);
+		$SkinResource = self::LoadImage($SkinResource);
 		if (
 			self::IsTransparentRegion($SkinResource, 8, 8, 8, 8)
 			&& self::IsTransparentRegion($SkinResource, 40, 8, 8, 8)
@@ -297,7 +323,9 @@ final class MCSkinsGenderRecognizer
 			'111110' => 'female',
 			'111111' => 'male',
 		];
-		$stroke = implode('', array_map(static fn(bool $value): string => $value ? '1' : '0', $features));
+		$stroke = implode('', array_map(static function (bool $value): string {
+			return $value ? '1' : '0';
+		}, $features));
 
 		return isset($genderData[$stroke]) ? $genderData[$stroke] : 'unknown';
 	}
@@ -305,7 +333,7 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks whether the specified skin region is transparent (all pixels have an alpha value of 127).
 	 *
-	 * @param GdImage $skin Minecraft skin image resource.
+	 * @param GdImage|string $skin Minecraft skin image or PNG path.
 	 * @param int $x X-coordinate of the region's top-left corner.
 	 * @param int $y Y-coordinate of the region's top-left corner.
 	 * @param int $width Region width.
@@ -313,8 +341,9 @@ final class MCSkinsGenderRecognizer
 	 *
 	 * @return bool
 	 */
-	private static function IsTransparentRegion(GdImage $skin, int $x, int $y, int $width, int $height): bool
+	private static function IsTransparentRegion(GdImage|string $skin, int $x, int $y, int $width, int $height): bool
 	{
+		$skin = self::LoadImage($skin);
 		for ($row = $y; $row < $y + $height; $row++) {
 			for ($column = $x; $column < $x + $width; $column++) {
 				$color = imagecolorsforindex($skin, imagecolorat($skin, $column, $row));
@@ -331,12 +360,13 @@ final class MCSkinsGenderRecognizer
 	 * Analyzes the specified skin head pixels and returns the number of black pixels.
 	 *
 	 * @param list<array{int,int}> $pixels List of pixel coordinates to analyze.
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return int Number of black pixels at the specified coordinates.
 	 */
-	private static function AnalyzePixels(GdImage $SkinHeadResource, array $pixels = []): int
+	private static function AnalyzePixels(GdImage|string $SkinHeadResource, array $pixels = []): int
 	{
+		$SkinHeadResource = self::LoadImage($SkinHeadResource);
 		// Validate the skin head dimensions.
 		if (imagesx($SkinHeadResource) !== 8 || imagesy($SkinHeadResource) !== 8 || count($pixels) > 64) {
 			throw new InvalidArgumentException('Skin head size must be 8x8 pixels.');
@@ -360,11 +390,11 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks whether the skin head has hair.
 	 *
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return bool True if the skin head has hair; otherwise, false.
 	 */
-	private static function DoesSkinHeadHasHair(GdImage $SkinHeadResource): bool
+	private static function DoesSkinHeadHasHair(GdImage|string $SkinHeadResource): bool
 	{
 		return self::AnalyzePixels(
 			$SkinHeadResource,
@@ -394,11 +424,11 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks whether the skin head has a mouth.
 	 *
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return bool True if the skin head has a mouth; otherwise, false.
 	 */
-	private static function DoesSkinHeadHasMouth(GdImage $SkinHeadResource): bool
+	private static function DoesSkinHeadHasMouth(GdImage|string $SkinHeadResource): bool
 	{
 		return self::AnalyzePixels($SkinHeadResource, [
 			[3, 5],
@@ -411,11 +441,11 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks whether the lower face has a stubble-like pattern.
 	 *
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return bool True if dark pixels form facial hair; otherwise, false.
 	 */
-	private static function DoesSkinHeadHasFacialHair(GdImage $SkinHeadResource): bool
+	private static function DoesSkinHeadHasFacialHair(GdImage|string $SkinHeadResource): bool
 	{
 		return self::AnalyzePixels($SkinHeadResource, [
 			[1, 6],
@@ -436,12 +466,13 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks for a pink detail around the center of the face.
 	 *
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return bool
 	 */
-	private static function DoesSkinHeadHasPinkFace(GdImage $SkinHeadResource): bool
+	private static function DoesSkinHeadHasPinkFace(GdImage|string $SkinHeadResource): bool
 	{
+		$SkinHeadResource = self::LoadImage($SkinHeadResource);
 		$pinkPixels = 0;
 		foreach ([[3, 6], [4, 6]] as [$x, $y]) {
 			$color = imagecolorsforindex($SkinHeadResource, imagecolorat($SkinHeadResource, $x, $y));
@@ -460,11 +491,11 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks whether the skin head has long hair (a feature of female skins).
 	 *
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return bool True if the skin head has long hair; otherwise, false.
 	 */
-	private static function DoesSkinHeadHasLongHair(GdImage $SkinHeadResource): bool
+	private static function DoesSkinHeadHasLongHair(GdImage|string $SkinHeadResource): bool
 	{
 		return self::AnalyzePixels($SkinHeadResource, [
 			[0, 5],
@@ -477,11 +508,11 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Checks whether the skin head has large eyes (a feature of female skins).
 	 *
-	 * @param GdImage $SkinHeadResource Minecraft skin head image resource.
+	 * @param GdImage|string $SkinHeadResource Minecraft skin head image or PNG path.
 	 *
 	 * @return bool True if the skin head has large eyes; otherwise, false.
 	 */
-	private static function DoesSkinHeadHasBigEyes(GdImage $SkinHeadResource): bool
+	private static function DoesSkinHeadHasBigEyes(GdImage|string $SkinHeadResource): bool
 	{
 		return self::AnalyzePixels($SkinHeadResource, [
 			[1, 4],
@@ -495,14 +526,15 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Extracts the head from a full Minecraft skin image.
 	 *
-	 * @param GdImage $SkinResource Full Minecraft skin image resource.
+	 * @param GdImage|string $SkinResource Full Minecraft skin image or PNG path.
 	 * @param bool $binary Whether to convert the image to binary (black and white).
 	 *
 	 * @return GdImage
 	 */
-	private static function GetSkinHead(GdImage $SkinResource, bool $binary = false): GdImage
+	private static function GetSkinHead(GdImage|string $SkinResource, bool $binary = false): GdImage
 	{
 		self::ValidateSkin($SkinResource);
+		$SkinResource = self::LoadImage($SkinResource);
 
 		/** @var GdImage $head */
 		$head = MinecraftSkins::head($SkinResource);
@@ -523,12 +555,13 @@ final class MCSkinsGenderRecognizer
 	/**
 	 * Extracts Minecraft skin features from a full skin image.
 	 *
-	 * @param GdImage $SkinResource Full Minecraft skin image resource.
+	 * @param GdImage|string $SkinResource Full Minecraft skin image or PNG path.
 	 *
 	 * @return array Associative array of six skin features.
 	 */
-	private static function GetFeatures(GdImage $SkinResource): array
+	private static function GetFeatures(GdImage|string $SkinResource): array
 	{
+		$SkinResource = self::LoadImage($SkinResource);
 		$head = self::GetSkinHead($SkinResource);
 		$binaryHead = self::GetSkinHead($SkinResource, true);
 
